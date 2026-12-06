@@ -32,7 +32,7 @@ services:
       - OBSERVIUM_DB_USER=observium
       - OBSERVIUM_DB_PASS=passw0rd
       - OBSERVIUM_BASE_URL=http://observium.mbixtech.com:8888
-      - TZ=Asia/Bangkok
+      - TZ=Europe/London
     volumes:
       - ./logs:/opt/observium/logs
       - ./rrd:/opt/observium/rrd
