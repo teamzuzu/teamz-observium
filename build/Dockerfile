@@ -33,6 +33,7 @@ RUN apt update && \
                     locales \
                     supervisor \
                     logrotate \
+                    ca-certificates \
                     curl \
                     wget
 
@@ -82,12 +83,23 @@ RUN apt clean && \
 # set locale
 RUN locale-gen $LANG
 
-# install observium
-RUN mkdir -p /opt/observium /opt/observium/logs /opt/observium/rrd && \
-    chmod 755 /opt/observium /opt/observium/logs /opt/observium/rrd && \
-    wget -qO - http://www.observium.org/observium-community-${FETCH_VERSION}.tar.gz | \
-    tar -zxvf - -C /opt
-RUN test -x /opt/observium/observium-wrapper
+# Download and validate the release before extracting it.
+RUN set -eu; \
+    archive="$(mktemp)"; \
+    trap 'rm -f "$archive"' EXIT; \
+    url="https://www.observium.org/observium-community-${FETCH_VERSION}.tar.gz"; \
+    echo "Downloading $url"; \
+    curl --fail --silent --show-error --location --proto '=https' \
+         --connect-timeout 15 --max-time 180 --retry 3 --retry-max-time 300 \
+         --output "$archive" "$url"; \
+    if ! gzip -t "$archive"; then \
+        echo "Invalid or incomplete Observium archive from $url" >&2; \
+        exit 1; \
+    fi; \
+    tar -xzf "$archive" -C /opt; \
+    test -x "$OBSERVIUM_DIR/observium-wrapper"; \
+    mkdir -p "$OBSERVIUM_DIR/logs" "$OBSERVIUM_DIR/rrd"; \
+    chmod 755 "$OBSERVIUM_DIR" "$OBSERVIUM_DIR/logs" "$OBSERVIUM_DIR/rrd"
 
 # configure observium
 RUN sed -e "s/= 'localhost';/= getenv('OBSERVIUM_DB_HOST');/g" \
