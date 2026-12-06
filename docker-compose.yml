@@ -1,0 +1,62 @@
+services:
+  db:
+    image: mariadb:11.8
+    environment:
+      - MYSQL_ROOT_PASSWORD=passw0rd
+      - MYSQL_USER=observium
+      - MYSQL_PASSWORD=passw0rd
+      - MYSQL_DATABASE=observium
+      - MARIADB_AUTO_UPGRADE=1
+      - TZ=Europe/London
+    volumes:
+      - ./data:/var/lib/mysql
+    networks:
+      - back-tier
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 2m
+
+  app:
+    build:
+      context: build
+
+    environment:
+      - OBSERVIUM_ADMIN_USER=admin
+      - OBSERVIUM_ADMIN_PASS=passw0rd
+      - OBSERVIUM_DB_HOST=db
+      - OBSERVIUM_DB_NAME=observium
+      - OBSERVIUM_DB_USER=observium
+      - OBSERVIUM_DB_PASS=passw0rd
+      - OBSERVIUM_BASE_URL=http://observium.mbixtech.com:8888
+      - TZ=Asia/Bangkok
+    volumes:
+      - ./logs:/opt/observium/logs
+      - ./rrd:/opt/observium/rrd
+    networks:
+      - back-tier
+    ports:
+      - "8888:80"
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1/ &&
+          MYSQL_PWD="$$OBSERVIUM_DB_PASS" mysql
+          --host="$$OBSERVIUM_DB_HOST" --user="$$OBSERVIUM_DB_USER"
+          --execute="SELECT 1 FROM users LIMIT 1" "$$OBSERVIUM_DB_NAME"
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 2m
+
+networks:
+  back-tier:
+      driver: bridge
